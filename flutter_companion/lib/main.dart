@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'screens/analytics_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/sync_screen.dart';

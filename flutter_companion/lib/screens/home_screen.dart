@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../models/expense.dart';
 import '../services/expense_store.dart';
 
@@ -112,7 +112,7 @@ class HomeScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
-                  value: category,
+                  initialValue: category,
                   decoration: const InputDecoration(labelText: 'Category'),
                   items: ExpenseCategories.all
                       .map((c) => DropdownMenuItem(value: c, child: Text(c)))
