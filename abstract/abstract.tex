@@ -5,7 +5,7 @@
 
 \begin{document}
 
-\title{Expense Tracker: A Personal Spending Manager Built with Jetpack Compose and XML Views}
+\title{Expense Tracker: Hybrid Compose/XML Android App with Agentic LLM Control, External Flutter Companion, and Automated Testing}
 
 \author{Mahmoud Saad}
 \affiliation{\institution{FCIS, Ain Shams University}\city{Cairo}\country{Egypt}}
@@ -32,89 +32,90 @@
 \email{mahmoudmohamed090t@gmail.com}
 
 \begin{abstract}
-Many students and young professionals lose track of where their money goes because they
-record spending late, or not at all. This paper presents \emph{Expense Tracker}, a lightweight
-native Android application that lets users record, categorize, edit, share, and delete daily
-expenses and compare their total spending against a monthly budget. The application is
-written in Kotlin and combines two Android UI toolkits: the main expense list and the entry
-dialog are built with Jetpack Compose, while the details screen and the budget banner are built
-with traditional XML layouts. Data is stored locally with the Room library so the app works
-offline, and navigation between screens relies on explicit and implicit Intents. We describe the
-problem, the architecture, the implementation, and the lessons learned.
+Many students lose track of daily spending because logging expenses manually takes too many steps.
+This paper presents \emph{Expense Tracker}, a mobile personal finance system built across two phases
+for the FNI-421 Mobile Computing course. In Phase~1, we developed an offline-first native Android
+application in Kotlin combining Jetpack Compose, traditional XML layouts, Room persistence, and
+explicit/implicit Intents. In Phase~2, we upgraded the system with three major extensions:
+(1)~an \textbf{Agentic LLM Assistant} powered by Google Gemini function calling (with an offline
+fallback planner) that autonomously invokes typed application tools to read, insert, update, or
+delete Room records, adjust the monthly budget, launch the XML detail screen, and export data;
+(2)~a standalone \textbf{Flutter Companion Project} sharing a compatible JSON synchronization schema;
+and (3)~an automated verification suite using \textbf{JUnit}, \textbf{Mockito}, \textbf{Espresso},
+and \textbf{Compose UI} tests.
 \end{abstract}
 
-\keywords{Android, Jetpack Compose, XML layouts, Room, Kotlin, Personal finance}
+\keywords{Android, Jetpack Compose, XML, Room, Agentic LLM, Function Calling, Flutter, JUnit, Mockito, Espresso}
 
 \maketitle
 
 \section{Introduction}
-Personal finance habits start with awareness. Small daily purchases such as food, transport, and
-study materials add up quickly, yet most budgeting applications are complex, require accounts,
-or need a constant Internet connection. Our goal was a small, fast, offline-first application
-focused on one job: making it effortless to log an expense and immediately see how it affects the
-monthly budget. The app was developed for the Mobile Computing course (FNI-421) to practice
-modern Android development.
+Personal budgeting apps succeed when recording and reviewing expenses is effortless.
+Phase~1 established a clean MVVM architecture separating Room persistence (\texttt{data/}) from a
+hybrid Jetpack Compose and XML user interface (\texttt{ui/}). Phase~2 transforms the passive tracker
+into an intelligent, verifiable, cross-platform system by giving a large language model controlled
+tool-execution capabilities, adding an external Flutter companion project, and validating core logic
+and screens with automated unit and UI tests.
 
-\section{Problem Statement and Objectives}
-Users need a quick way to record expenses, classify them, and see their total spending. The
-objectives are: (1) full create, read, update, and delete (CRUD) operations on expenses;
-(2) persistent on-device storage; (3) a clean and responsive interface; (4) interoperability
-between Jetpack Compose and XML views; and (5) clean Kotlin code that favors immutable values,
-lambdas, and data classes.
+\section{Phase 1 Foundation}
+The core Android application stores \texttt{Expense} records (title, amount, category, note,
+timestamp) in a singleton Room database (\texttt{AppDatabase}) accessed through \texttt{ExpenseDao}
+and \texttt{ExpenseRepository}. \texttt{ExpenseViewModel} exposes reactive \texttt{StateFlow} streams
+to \texttt{ExpenseScreen} (Jetpack Compose) and embeds \texttt{view\_banner.xml} via
+\texttt{AndroidView} inside \texttt{SpendingBanner}. Selecting any card fires an explicit Intent to
+the XML-based \texttt{ExpenseDetailActivity}, which supports edits, deletion, and an implicit
+\texttt{ACTION\_SEND} share sheet.
 
-\section{System Design}
-\subsection{Architecture}
-The app follows a modular MVVM structure separated into \texttt{data/} and \texttt{ui/} packages.
-The \texttt{Expense} entity holds a title, amount, category, optional note, and timestamp, while
-\texttt{Categories} defines the supported categories and monthly budget. \texttt{ExpenseDao}
-exposes suspend functions for insert, update, and delete, and a Kotlin \texttt{Flow} that emits
-the list sorted by date whenever the table changes. \texttt{ExpenseRepository} abstracts database
-access, and \texttt{ExpenseViewModel} converts this flow into a \texttt{StateFlow} observed by
-the interface in a lifecycle-aware way, so the screen always reflects the database.
+\section{Agentic LLM Support}
+Unlike a read-only chatbot, our Phase~2 assistant implements a bounded multi-step ReAct /
+tool-calling loop inside \texttt{ExpenseAgentEngine} (\texttt{maxSteps = 5}).
 
-\subsection{User Interface}
-The home screen (\texttt{ExpenseScreen}) uses Jetpack Compose: a Material 3 scaffold, a scrolling
-list of \texttt{ExpenseCard} items, a floating action button, and \texttt{AddExpenseDialog} with
-input validation and a reusable \texttt{CategoryChipRow}. At the top, a budget banner defined in
-XML (\texttt{view\_banner.xml}) is embedded into the Compose hierarchy through \texttt{AndroidView}
-inside \texttt{SpendingBanner}; it shows the total spent and a progress bar against the monthly
-budget. Selecting an expense opens \texttt{ExpenseDetailActivity}, whose interface is entirely
-XML (\texttt{activity\_expense\_detail.xml}) and uses Material text fields, a category spinner,
-and buttons.
+\subsection{Tool Execution Layer}
+\texttt{AgentToolExecutor} exposes eight structured tools to the LLM:
+\texttt{get\_expenses}, \texttt{add\_expense}, \texttt{update\_expense}, \texttt{delete\_expense},
+\texttt{get\_budget\_summary}, \texttt{set\_monthly\_budget}, \texttt{open\_expense\_detail}, and
+\texttt{export\_expenses\_json}. Each call validates arguments before mutating Room or
+\texttt{BudgetPreferences}, and UI actions are emitted via \texttt{SharedFlow} to
+\texttt{MainActivity}.
 
-\subsection{Navigation with Intents}
-The list opens the details screen with an explicit Intent that carries the expense identifier.
-The ``Share expense'' button sends a plain-text summary through an implicit \texttt{ACTION\_SEND}
-Intent, so it can be shared with any installed messaging application.
+\subsection{Gemini Function Calling and Safety Gate}
+\texttt{GeminiLlmClient} serializes tool schemas into Gemini \texttt{functionDeclarations} over
+HTTPS REST and feeds each \texttt{functionResponse} back into subsequent turns so the agent can
+chain actions (e.g., logging an expense and then verifying the updated budget). When no API key is
+configured or network is unavailable, \texttt{LocalFallbackLlmClient} executes the same tool
+protocol deterministically. To prevent accidental data loss, destructive tools such as
+\texttt{delete\_expense} pause and display a human-in-the-loop confirmation banner in
+\texttt{AgentScreen}, while \texttt{AgentStepCard} renders a transparent trace of every tool call.
 
-\section{Persistence}
-Room provides compile-time-verified SQL and an abstraction over SQLite. The database is a
-singleton, and all queries run off the main thread using coroutines to keep the interface
-responsive. Both UI toolkits operate on the same data, so a change made in the XML screen is
-reflected immediately in the Compose list.
+\section{Outside Flutter Companion}
+The standalone \texttt{flutter\_companion/} project implements a Material~3 companion app with three
+tabs: \emph{Expenses} (budget progress bar, category filter chips, add/edit validation),
+\emph{Analytics} (category spending breakdown), and \emph{Android Sync}. Both applications exchange
+portable JSON bundles (\texttt{schemaVersion}, \texttt{monthlyBudget}, and \texttt{expenses} array),
+allowing expenses exported from Android to be inspected and edited in Flutter and vice versa.
 
-\section{Implementation Notes}
-The code is split into small single-responsibility files across \texttt{data/},
-\texttt{ui/screens/}, \texttt{ui/components/}, and \texttt{ui/detail/}. Immutable \texttt{val}
-declarations are preferred, \texttt{var} is used only for local UI state, and lambdas are passed
-down the composable tree (state hoisting). Amounts are validated as positive decimal numbers
-before they are saved, and an empty-state message guides first-time users.
+\section{Automated Testing (Stretch)}
+Reliability is verified across two test layers:
+\begin{itemize}
+\item \textbf{JVM Unit Tests (JUnit + Mockito):} \texttt{ExpenseRepositoryTest} mocks
+\texttt{ExpenseDao}; \texttt{AgentToolExecutorTest} mocks \texttt{ExpenseRepository} and
+\texttt{BudgetConfigStore} to validate input checks and budget math; and
+\texttt{ExpenseAgentEngineTest} mocks \texttt{LlmClient} to verify multi-step tool chaining,
+destructive confirmation pauses, and live-to-fallback recovery.
+\item \textbf{Instrumented UI Tests (Espresso + Compose):} \texttt{ExpenseDetailActivityEspressoTest}
+seeds Room and uses Espresso matchers on XML views to verify validation errors, while
+\texttt{ExpenseScreenComposeTest} verifies dialog and AI Agent navigation in Compose.
+\end{itemize}
 
-\section{Challenges and Lessons Learned}
-Mixing Compose and XML required a shared Material 3 theme so colors and typography stay
-consistent. Embedding a View in Compose clarified the difference between the \texttt{factory}
-block, which inflates once, and the \texttt{update} block, which reruns on every state change.
-Dividing work by layer across six team members (database, MVVM/navigation, Compose list, Compose
-form dialog, XML-in-Compose banner + docs, and full XML details screen) allowed everyone to
-contribute through separate Git branches and pull requests.
-
-\section{Conclusion and Future Work}
-Expense Tracker shows that Compose and XML can coexist in a single coherent application and that
-Room makes local persistence simple. Future work includes charts per category, date filters,
-exporting to CSV, and optional cloud backup.
+\section{Team Collaboration and Conclusion}
+Work was divided cleanly across all six members via individual feature branches and pull requests
+covering data/tools (Saad), LLM engine (Youssef), Compose agent UI (Ashraf), external Flutter app
+(Moaaz), JUnit/Mockito/Espresso tests (Shalaby), and documentation/ACM abstract (Gamil). Together,
+the system demonstrates safe agentic LLM control, cross-framework Flutter interoperability, and
+disciplined automated testing.
 
 \begin{acks}
-We thank Dr.\ Soha Nabil Hussein for guidance throughout the Mobile Computing course.
+We thank Dr.\ Soha Nabil Hussein for guidance throughout the FNI-421 Mobile Computing course.
 \end{acks}
 
 \end{document}
