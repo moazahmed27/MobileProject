@@ -12,7 +12,10 @@ import com.example.expensetracker.data.Categories
 
 /** XML layout (view_banner.xml) hosted inside Compose via AndroidView. */
 @Composable
-fun SpendingBanner(total: Double) {
+fun SpendingBanner(
+    total: Double,
+    monthlyBudget: Double = Categories.MONTHLY_BUDGET
+) {
     AndroidView(
         modifier = Modifier.fillMaxWidth(),
         factory = { context ->
@@ -21,9 +24,9 @@ fun SpendingBanner(total: Double) {
         update = { view ->
             view.findViewById<TextView>(R.id.bannerTotal).text = "%.2f EGP".format(total)
             view.findViewById<TextView>(R.id.bannerBudget).text =
-                "Monthly budget: %.0f EGP".format(Categories.MONTHLY_BUDGET)
+                "Monthly budget: %.0f EGP".format(monthlyBudget)
             view.findViewById<ProgressBar>(R.id.bannerProgress).apply {
-                max = Categories.MONTHLY_BUDGET.toInt()
+                max = monthlyBudget.toInt().coerceAtLeast(1)
                 progress = total.toInt().coerceAtMost(max)
             }
         }
